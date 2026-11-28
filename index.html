@@ -43,6 +43,7 @@
             <div class="ring-center">
               <span id="remaining-value" class="remaining-number">2000</span>
               <span id="remaining-label" class="remaining-label">kcal übrig</span>
+              <span id="ring-status-badge" class="ring-status-badge hidden"></span>
             </div>
           </div>
 
@@ -76,6 +77,27 @@
           </button>
         </div>
 
+        <!-- Last Meal / Last Scan Quick-Repeat Bar -->
+        <section id="recent-shortcuts" class="recent-shortcuts hidden" aria-label="Schnell wiederholen">
+          <div id="last-meal-card" class="shortcut-card hidden">
+            <div class="shortcut-info">
+              <span class="shortcut-tag">Letzte Mahlzeit</span>
+              <span id="last-meal-name" class="shortcut-title"></span>
+              <span id="last-meal-meta" class="shortcut-meta"></span>
+            </div>
+            <button type="button" id="repeat-last-meal-btn" class="shortcut-btn">+ Nochmal</button>
+          </div>
+
+          <div id="last-scan-card" class="shortcut-card hidden">
+            <div class="shortcut-info">
+              <span class="shortcut-tag scan">Letzter Scan</span>
+              <span id="last-scan-name" class="shortcut-title"></span>
+              <span id="last-scan-meta" class="shortcut-meta"></span>
+            </div>
+            <button type="button" id="open-last-scan-btn" class="shortcut-btn secondary">Wiegen</button>
+          </div>
+        </section>
+
         <!-- Meals List -->
         <section class="meals-section" aria-label="Mahlzeiten">
           <div class="section-header">
@@ -106,9 +128,9 @@
             <span class="kpi-sub">kcal (getrackte Tage)</span>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Im Ziel</span>
+            <span class="kpi-label">Optimal im Ziel</span>
             <span id="stat-on-target" class="kpi-value">0 / 0</span>
-            <span class="kpi-sub">Tage ≤ Ziel</span>
+            <span class="kpi-sub">Tage (90–110% Ziel)</span>
           </div>
           <div class="kpi-card">
             <span class="kpi-label">Niedrigster Tag</span>
@@ -134,6 +156,12 @@
           <div class="chart-wrapper">
             <div id="chart-goal-line" class="chart-goal-line"></div>
             <div id="bar-chart" class="bar-chart"></div>
+          </div>
+          <div class="chart-legend">
+            <span class="legend-item"><i class="dot low"></i>Zu wenig</span>
+            <span class="legend-item"><i class="dot buffer"></i>Puffer</span>
+            <span class="legend-item"><i class="dot ideal"></i>Optimal</span>
+            <span class="legend-item"><i class="dot high"></i>Zu viel</span>
           </div>
         </section>
 
@@ -163,6 +191,12 @@
         <span>Statistik</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Toast / Undo Banner -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toast-message"></span>
+    <button type="button" id="toast-undo-btn" class="toast-undo hidden">Rückgängig</button>
   </div>
 
   <!-- Sheet Backdrop -->
@@ -200,7 +234,7 @@
       </div>
 
       <div class="quick-picks">
-        <span class="quick-label">Schnellauswahl</span>
+        <span class="quick-label">Zuletzt & Schnellauswahl</span>
         <div class="quick-chips" id="quick-chips"></div>
       </div>
 
@@ -258,6 +292,12 @@
           <input id="manual-barcode-input" type="text" inputmode="numeric" placeholder="Oder Barcode eintippen (z. B. 4000417025005)" />
           <button type="submit" class="mini-btn">Suchen</button>
         </form>
+
+        <!-- Recently Scanned Products -->
+        <div id="recent-scans-section" class="recent-scans hidden">
+          <span class="quick-label">Zuletzt gescannt</span>
+          <div id="recent-scans-list" class="recent-scans-list"></div>
+        </div>
       </div>
 
       <!-- Scanned Product Result & Gram Calculator -->

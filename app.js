@@ -1,6 +1,7 @@
 const STORAGE_KEYS = {
   GOAL: "kalorien_tracker_goal_v1",
   MEALS: "kalorien_tracker_meals_v1",
+  RECENT_SCANS: "kalorien_tracker_recent_scans_v1",
 };
 
 const CATEGORIES = [
@@ -30,6 +31,7 @@ let state = {
   selectedDate: getTodayKey(),
   dailyGoal: loadGoal(),
   mealsByDate: loadMeals(),
+  recentScans: loadRecentScans(),
   activeCategory: "fruehstueck",
   scanCategory: getDefaultCategoryByTime(),
   editingMealId: null,
@@ -38,20 +40,20 @@ let state = {
   recipePortions: 1,
 };
 
-// Scanner runtime state
+// Runtime state
 let html5QrCode = null;
 let isScanning = false;
 let isFetchingBarcode = false;
+let toastTimer = null;
+let undoHandler = null;
 
 // DOM Elements
 const els = {
-  // Views & Tabs
   viewDiary: document.getElementById("view-diary"),
   viewStats: document.getElementById("view-stats"),
   tabItems: document.querySelectorAll(".tab-item[data-tab]"),
   tabScanBtn: document.getElementById("tab-scan-btn"),
 
-  // Diary Header
   prevDayBtn: document.getElementById("prev-day-btn"),
   nextDayBtn: document.getElementById("next-day-btn"),
   dateLabelBtn: document.getElementById("date-label-btn"),
@@ -59,21 +61,30 @@ const els = {
   openGoalBtn: document.getElementById("open-goal-btn"),
   statGoalTrigger: document.getElementById("stat-goal-trigger"),
 
-  // Ring & Stats
   ringProgress: document.getElementById("ring-progress"),
   remainingValue: document.getElementById("remaining-value"),
   remainingLabel: document.getElementById("remaining-label"),
+  ringStatusBadge: document.getElementById("ring-status-badge"),
   consumedValue: document.getElementById("consumed-value"),
   goalValue: document.getElementById("goal-value"),
   percentValue: document.getElementById("percent-value"),
 
-  // Diary Actions & List
   openAddBtn: document.getElementById("open-add-btn"),
   openScanBtn: document.getElementById("open-scan-btn"),
+
+  recentShortcuts: document.getElementById("recent-shortcuts"),
+  lastMealCard: document.getElementById("last-meal-card"),
+  lastMealName: document.getElementById("last-meal-name"),
+  lastMealMeta: document.getElementById("last-meal-meta"),
+  repeatLastMealBtn: document.getElementById("repeat-last-meal-btn"),
+  lastScanCard: document.getElementById("last-scan-card"),
+  lastScanName: document.getElementById("last-scan-name"),
+  lastScanMeta: document.getElementById("last-scan-meta"),
+  openLastScanBtn: document.getElementById("open-last-scan-btn"),
+
   mealsCount: document.getElementById("meals-count"),
   mealsList: document.getElementById("meals-list"),
 
-  // Stats View
   segBtns: document.querySelectorAll(".seg-btn"),
   statAvg: document.getElementById("stat-avg"),
   statOnTarget: document.getElementById("stat-on-target"),
@@ -86,7 +97,10 @@ const els = {
   catTotalLabel: document.getElementById("cat-total-label"),
   categoryBreakdown: document.getElementById("category-breakdown"),
 
-  // Sheets
+  toast: document.getElementById("toast"),
+  toastMessage: document.getElementById("toast-message"),
+  toastUndoBtn: document.getElementById("toast-undo-btn"),
+
   backdrop: document.getElementById("sheet-backdrop"),
   mealSheet: document.getElementById("meal-sheet"),
   mealSheetTitle: document.getElementById("meal-sheet-title"),
@@ -101,12 +115,13 @@ const els = {
   goalForm: document.getElementById("goal-form"),
   goalInput: document.getElementById("goal-input"),
 
-  // Scanner & Cooking Sheet
   scannerSheet: document.getElementById("scanner-sheet"),
   cameraSection: document.getElementById("camera-section"),
   scannerStatus: document.getElementById("scanner-status"),
   manualBarcodeForm: document.getElementById("manual-barcode-form"),
   manualBarcodeInput: document.getElementById("manual-barcode-input"),
+  recentScansSection: document.getElementById("recent-scans-section"),
+  recentScansList: document.getElementById("recent-scans-list"),
   productCard: document.getElementById("product-card"),
   productName: document.getElementById("product-name"),
   productMeta: document.getElementById("product-meta"),
@@ -150,6 +165,91 @@ function loadMeals() {
 
 function saveMeals() {
   localStorage.setItem(STORAGE_KEYS.MEALS, JSON.stringify(state.mealsByDate));
+}
+
+function loadRecentScans() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.RECENT_SCANS);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentScan(product) {
+  const filtered = state.recentScans.filter(
+    (p) => p.barcode !== product.barcode && p.name !== product.name
+  );
+  state.recentScans = [product, ...filtered].slice(0, 8);
+  localStorage.setItem(STORAGE_KEYS.RECENT_SCANS, JSON.stringify(state.recentScans));
+}
+
+// ==================== COLOR GRADIENT SYSTEM ====================
+// Optimal zone: 90% - 110% of daily goal (green)
+// Buffer zone: 70% - 90% or 110% - 120% (yellow/orange)
+// Too little (< 70%) or too much (> 120%): red/orange
+function getGoalVisuals(ratio) {
+  if (ratio <= 0) {
+    return {
+      color: "#8E8E93",
+      gradient: "var(--ring-track)",
+      label: "",
+      softBg: "transparent",
+      isIdeal: false,
+    };
+  }
+  if (ratio < 0.5) {
+    return {
+      color: "#FF3B30",
+      gradient: "linear-gradient(to top, #FF3B30, #FF6B35)",
+      label: "Noch zu wenig",
+      softBg: "rgba(255, 59, 48, 0.14)",
+      isIdeal: false,
+    };
+  }
+  if (ratio < 0.72) {
+    return {
+      color: "#FF9500",
+      gradient: "linear-gradient(to top, #FF3B30, #FF9500)",
+      label: "Auf dem Weg",
+      softBg: "rgba(255, 149, 0, 0.14)",
+      isIdeal: false,
+    };
+  }
+  if (ratio < 0.9) {
+    return {
+      color: "#E6B800",
+      gradient: "linear-gradient(to top, #FF9500, #FFCC00)",
+      label: "Fast am Ziel",
+      softBg: "rgba(255, 204, 0, 0.18)",
+      isIdeal: false,
+    };
+  }
+  if (ratio <= 1.1) {
+    return {
+      color: "#34C759",
+      gradient: "linear-gradient(to top, #FFCC00 0%, #7ED957 42%, #34C759 100%)",
+      label: "Optimal im Ziel",
+      softBg: "rgba(52, 199, 89, 0.15)",
+      isIdeal: true,
+    };
+  }
+  if (ratio <= 1.2) {
+    return {
+      color: "#FF9500",
+      gradient: "linear-gradient(to top, #34C759 0%, #FFCC00 65%, #FF9500 100%)",
+      label: "Leichter Puffer",
+      softBg: "rgba(255, 149, 0, 0.16)",
+      isIdeal: false,
+    };
+  }
+  return {
+    color: "#FF3B30",
+    gradient: "linear-gradient(to top, #34C759 0%, #FFCC00 45%, #FF9500 72%, #FF3B30 100%)",
+    label: "Deutlich drüber",
+    softBg: "rgba(255, 59, 48, 0.14)",
+    isIdeal: false,
+  };
 }
 
 // ==================== DATE HELPERS ====================
@@ -207,6 +307,29 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+// ==================== TOAST ====================
+function showToast(message, onUndo = null) {
+  clearTimeout(toastTimer);
+  undoHandler = onUndo;
+  els.toastMessage.textContent = message;
+  els.toastUndoBtn.classList.toggle("hidden", !onUndo);
+  els.toast.classList.remove("hidden");
+
+  toastTimer = setTimeout(() => {
+    els.toast.classList.add("hidden");
+    undoHandler = null;
+  }, 4200);
+}
+
+els.toastUndoBtn.addEventListener("click", () => {
+  if (undoHandler) {
+    const fn = undoHandler;
+    undoHandler = null;
+    els.toast.classList.add("hidden");
+    fn();
+  }
+});
+
 // ==================== TABS ====================
 function switchTab(tab) {
   state.activeTab = tab;
@@ -215,14 +338,46 @@ function switchTab(tab) {
   els.tabItems.forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tab);
   });
-  if (tab === "stats") {
-    renderStats();
-  } else {
-    renderDiary();
-  }
+  if (tab === "stats") renderStats();
+  else renderDiary();
 }
 
 // ==================== RENDER DIARY ====================
+function getLatestMealOverall() {
+  const all = Object.values(state.mealsByDate)
+    .flat()
+    .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+  return all[0] || null;
+}
+
+function renderRecentShortcuts() {
+  const lastMeal = getLatestMealOverall();
+  const lastScan = state.recentScans[0] || null;
+
+  if (!lastMeal && !lastScan) {
+    els.recentShortcuts.classList.add("hidden");
+    return;
+  }
+
+  els.recentShortcuts.classList.remove("hidden");
+
+  if (lastMeal) {
+    els.lastMealCard.classList.remove("hidden");
+    els.lastMealName.textContent = lastMeal.name;
+    els.lastMealMeta.textContent = `${lastMeal.calories.toLocaleString("de-DE")} kcal`;
+  } else {
+    els.lastMealCard.classList.add("hidden");
+  }
+
+  if (lastScan) {
+    els.lastScanCard.classList.remove("hidden");
+    els.lastScanName.textContent = lastScan.name;
+    els.lastScanMeta.textContent = `${lastScan.kcalPer100g} kcal / 100 g`;
+  } else {
+    els.lastScanCard.classList.add("hidden");
+  }
+}
+
 function renderDiary() {
   const meals = state.mealsByDate[state.selectedDate] || [];
   const consumed = meals.reduce((sum, m) => sum + m.calories, 0);
@@ -230,28 +385,36 @@ function renderDiary() {
   const remaining = goal - consumed;
   const ratio = goal > 0 ? consumed / goal : 0;
   const percent = Math.round(ratio * 100);
+  const visuals = getGoalVisuals(ratio);
 
   els.dateLabelBtn.textContent = formatDateLabel(state.selectedDate);
   els.headerGoalValue.textContent = goal.toLocaleString("de-DE");
   els.nextDayBtn.disabled = state.selectedDate >= getTodayKey();
 
+  // Ring with dynamic goal-zone color
   const clampedRatio = Math.min(Math.max(ratio, 0), 1);
   const offset = RING_CIRCUMFERENCE * (1 - clampedRatio);
   els.ringProgress.style.strokeDasharray = `${RING_CIRCUMFERENCE}`;
   els.ringProgress.style.strokeDashoffset = `${offset}`;
-
-  els.ringProgress.classList.remove("warning", "over");
-  els.remainingValue.classList.remove("over");
+  els.ringProgress.style.stroke = consumed > 0 ? visuals.color : "var(--accent)";
 
   if (remaining < 0) {
-    els.ringProgress.classList.add("over");
-    els.remainingValue.classList.add("over");
     els.remainingValue.textContent = `+${Math.abs(remaining).toLocaleString("de-DE")}`;
+    els.remainingValue.style.color = visuals.color;
     els.remainingLabel.textContent = "kcal über Ziel";
   } else {
-    if (ratio >= 0.85) els.ringProgress.classList.add("warning");
     els.remainingValue.textContent = remaining.toLocaleString("de-DE");
+    els.remainingValue.style.color = "";
     els.remainingLabel.textContent = "kcal übrig";
+  }
+
+  if (consumed > 0 && visuals.label) {
+    els.ringStatusBadge.textContent = visuals.label;
+    els.ringStatusBadge.style.color = visuals.color;
+    els.ringStatusBadge.style.background = visuals.softBg;
+    els.ringStatusBadge.classList.remove("hidden");
+  } else {
+    els.ringStatusBadge.classList.add("hidden");
   }
 
   els.consumedValue.textContent = consumed.toLocaleString("de-DE");
@@ -261,6 +424,7 @@ function renderDiary() {
   els.mealsCount.textContent =
     meals.length === 1 ? "1 Eintrag" : `${meals.length} Einträge`;
 
+  renderRecentShortcuts();
   renderMealsList(meals);
 }
 
@@ -300,18 +464,28 @@ function renderMealsList(meals) {
     items.forEach((meal) => {
       const row = document.createElement("div");
       row.className = "meal-item";
-      row.setAttribute("role", "button");
-      row.setAttribute("tabindex", "0");
       row.innerHTML = `
-        <div class="meal-info">
+        <div class="meal-info" role="button" tabindex="0">
           <span class="meal-name">${escapeHtml(meal.name)}</span>
           <span class="meal-time">${formatTime(meal.createdAt)}</span>
         </div>
         <div class="meal-right">
           <span class="meal-kcal">${meal.calories.toLocaleString("de-DE")} <span>kcal</span></span>
+          <button type="button" class="row-icon-btn edit" aria-label="Bearbeiten">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          </button>
+          <button type="button" class="row-icon-btn delete" aria-label="Löschen">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          </button>
         </div>
       `;
-      row.addEventListener("click", () => openMealSheet(meal));
+
+      row.querySelector(".meal-info").addEventListener("click", () => openMealSheet(meal));
+      row.querySelector(".row-icon-btn.edit").addEventListener("click", () => openMealSheet(meal));
+      row.querySelector(".row-icon-btn.delete").addEventListener("click", () => {
+        deleteMealById(meal.id);
+      });
+
       card.appendChild(row);
     });
 
@@ -320,6 +494,27 @@ function renderMealsList(meals) {
 
   els.mealsList.innerHTML = "";
   els.mealsList.appendChild(fragment);
+}
+
+function deleteMealById(mealId) {
+  const dateKey = state.selectedDate;
+  const list = state.mealsByDate[dateKey] || [];
+  const idx = list.findIndex((m) => m.id === mealId);
+  if (idx === -1) return;
+
+  const removed = list[idx];
+  list.splice(idx, 1);
+  state.mealsByDate[dateKey] = list;
+  saveMeals();
+  renderDiary();
+
+  showToast(`„${removed.name}“ gelöscht`, () => {
+    const current = state.mealsByDate[dateKey] || [];
+    current.splice(Math.min(idx, current.length), 0, removed);
+    state.mealsByDate[dateKey] = current;
+    saveMeals();
+    renderDiary();
+  });
 }
 
 // ==================== RENDER STATS ====================
@@ -344,21 +539,20 @@ function renderStats() {
   const tracked = series.filter((d) => d.total > 0);
   const trackedSum = tracked.reduce((s, d) => s + d.total, 0);
   const avg = tracked.length > 0 ? Math.round(trackedSum / tracked.length) : 0;
-  const onTarget = tracked.filter((d) => d.total <= goal).length;
+  const idealDays = tracked.filter((d) => getGoalVisuals(d.total / goal).isIdeal).length;
   const minVal = tracked.length > 0 ? Math.min(...tracked.map((d) => d.total)) : null;
   const maxVal = tracked.length > 0 ? Math.max(...tracked.map((d) => d.total)) : null;
 
   els.statAvg.textContent = avg.toLocaleString("de-DE");
-  els.statOnTarget.textContent = `${onTarget} / ${tracked.length}`;
+  els.statOnTarget.textContent = `${idealDays} / ${tracked.length}`;
   els.statMin.textContent = minVal !== null ? minVal.toLocaleString("de-DE") : "–";
   els.statMax.textContent = maxVal !== null ? maxVal.toLocaleString("de-DE") : "–";
   els.chartGoalBadge.textContent = `Ziel: ${goal.toLocaleString("de-DE")}`;
   els.chartSelectedInfo.textContent = "Tippe auf einen Balken für Details";
 
-  // Bar Chart
-  const chartMax = Math.max(goal * 1.15, ...series.map((d) => d.total), 500);
+  // Bar Chart with Gradient Coloring
+  const chartMax = Math.max(goal * 1.25, ...series.map((d) => d.total), 500);
   const goalLineBottomPct = Math.min((goal / chartMax) * 100, 96);
-  // Offset for the 20px label area at bottom
   els.chartGoalLine.style.bottom = `calc(22px + (100% - 34px) * ${goalLineBottomPct / 100})`;
 
   els.barChart.classList.toggle("dense", days > 7);
@@ -368,9 +562,9 @@ function renderStats() {
     const col = document.createElement("div");
     col.className = "bar-col";
 
-    const pct = day.total > 0 ? Math.max((day.total / chartMax) * 100, 4) : 0;
-    const isOver = day.total > goal;
-    const fillClass = day.total === 0 ? "empty" : isOver ? "over" : "";
+    const ratio = goal > 0 ? day.total / goal : 0;
+    const visuals = getGoalVisuals(ratio);
+    const pct = day.total > 0 ? Math.max((day.total / chartMax) * 100, 5) : 3;
 
     const dateObj = parseDateKey(day.key);
     let label = "";
@@ -382,7 +576,7 @@ function renderStats() {
 
     col.innerHTML = `
       <div class="bar-track">
-        <div class="bar-fill ${fillClass}" style="height: ${day.total > 0 ? pct : 3}%"></div>
+        <div class="bar-fill" style="height: ${pct}%; background: ${visuals.gradient};"></div>
       </div>
       <span class="bar-label">${label}</span>
     `;
@@ -395,7 +589,8 @@ function renderStats() {
         day: "numeric",
         month: "short",
       });
-      els.chartSelectedInfo.textContent = `${niceDate}: ${day.total.toLocaleString("de-DE")} kcal`;
+      const statusSuffix = day.total > 0 && visuals.label ? ` · ${visuals.label}` : "";
+      els.chartSelectedInfo.textContent = `${niceDate}: ${day.total.toLocaleString("de-DE")} kcal${statusSuffix}`;
     });
 
     els.barChart.appendChild(col);
@@ -533,25 +728,55 @@ function addMealEntry(name, calories, category) {
   });
   state.mealsByDate[state.selectedDate] = list;
   saveMeals();
-  if (state.activeTab === "stats") {
-    renderStats();
-  } else {
-    renderDiary();
-  }
+  if (state.activeTab === "stats") renderStats();
+  else renderDiary();
 }
 
 // ==================== BARCODE SCANNER & COOKING ====================
-function openScannerSheet() {
-  state.scannedProduct = null;
+function openScannerSheet(preselectedProduct = null) {
   setScanCategory(getDefaultCategoryByTime());
-  els.productCard.classList.add("hidden");
-  els.cameraSection.classList.remove("hidden");
   els.manualBarcodeInput.value = "";
+  renderRecentScansList();
   renderRecipeBasket();
 
   els.backdrop.classList.remove("hidden");
   els.scannerSheet.classList.remove("hidden");
-  startBarcodeScanner();
+
+  if (preselectedProduct) {
+    state.scannedProduct = preselectedProduct;
+    showScannedProduct();
+  } else {
+    state.scannedProduct = null;
+    els.productCard.classList.add("hidden");
+    els.cameraSection.classList.remove("hidden");
+    startBarcodeScanner();
+  }
+}
+
+function renderRecentScansList() {
+  if (state.recentScans.length === 0) {
+    els.recentScansSection.classList.add("hidden");
+    return;
+  }
+
+  els.recentScansSection.classList.remove("hidden");
+  els.recentScansList.innerHTML = "";
+
+  state.recentScans.forEach((prod) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "recent-scan-item";
+    btn.innerHTML = `
+      <span class="recent-scan-name">${escapeHtml(prod.name)}</span>
+      <span class="recent-scan-kcal">${prod.kcalPer100g} kcal/100g</span>
+    `;
+    btn.addEventListener("click", async () => {
+      await stopBarcodeScanner();
+      state.scannedProduct = prod;
+      showScannedProduct();
+    });
+    els.recentScansList.appendChild(btn);
+  });
 }
 
 function setScannerStatus(text, isError = false) {
@@ -593,18 +818,14 @@ async function startBarcodeScanner() {
         formatsToSupport: formats,
       },
       (decodedText) => {
-        if (!isFetchingBarcode) {
-          handleBarcodeDetected(decodedText);
-        }
+        if (!isFetchingBarcode) handleBarcodeDetected(decodedText);
       },
-      () => {
-        // Ignore frame decode misses
-      }
+      () => {}
     );
 
     isScanning = true;
     setScannerStatus("Halte einen Produkt-Barcode in den Rahmen.");
-  } catch (err) {
+  } catch {
     isScanning = false;
     setScannerStatus(
       "Kamera nicht verfügbar (HTTPS & Kamerazugriff nötig). Du kannst den Barcode unten eintippen.",
@@ -617,9 +838,7 @@ async function stopBarcodeScanner() {
   if (html5QrCode && isScanning) {
     try {
       await html5QrCode.stop();
-    } catch {
-      // Ignore stop errors
-    }
+    } catch {}
     isScanning = false;
   }
 }
@@ -666,12 +885,16 @@ async function handleBarcodeDetected(rawCode) {
         ? `${rawName} (${brand})`
         : rawName;
 
-    state.scannedProduct = {
+    const product = {
       barcode: code,
       name: displayName,
       kcalPer100g: Math.round(Number(kcal100)),
     };
 
+    state.scannedProduct = product;
+    saveRecentScan(product);
+    renderRecentScansList();
+    renderRecentShortcuts();
     showScannedProduct();
   } catch {
     setScannerStatus("Fehler beim Abrufen der Produktdaten. Bitte Verbindung prüfen.", true);
@@ -695,7 +918,7 @@ function showScannedProduct() {
 
 function updateGramCalculation() {
   const p = state.scannedProduct;
-  if (!p) return;
+  if (!p) return { grams: 0, kcal: 0 };
   const grams = parseFloat(els.gramInput.value) || 0;
   const kcal = Math.round((p.kcalPer100g * grams) / 100);
   els.calcKcal.textContent = `${kcal.toLocaleString("de-DE")} kcal`;
@@ -738,13 +961,11 @@ function renderRecipeBasket() {
 }
 
 // ==================== EVENT LISTENERS ====================
-// Tabs
 els.tabItems.forEach((btn) => {
   btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
-els.tabScanBtn.addEventListener("click", openScannerSheet);
+els.tabScanBtn.addEventListener("click", () => openScannerSheet(null));
 
-// Stats Range
 els.segBtns.forEach((btn) => {
   btn.addEventListener("click", () => {
     state.statsRange = parseInt(btn.dataset.range, 10);
@@ -757,7 +978,6 @@ els.segBtns.forEach((btn) => {
   });
 });
 
-// Date Navigation
 els.prevDayBtn.addEventListener("click", () => {
   state.selectedDate = shiftDate(state.selectedDate, -1);
   renderDiary();
@@ -776,19 +996,30 @@ els.dateLabelBtn.addEventListener("click", () => {
   renderDiary();
 });
 
-// Diary Triggers
 els.openAddBtn.addEventListener("click", () => openMealSheet(null));
-els.openScanBtn.addEventListener("click", openScannerSheet);
+els.openScanBtn.addEventListener("click", () => openScannerSheet(null));
 els.openGoalBtn.addEventListener("click", openGoalSheet);
 els.statGoalTrigger.addEventListener("click", openGoalSheet);
 
-// Sheet Closing
+// Quick-Repeat Shortcuts
+els.repeatLastMealBtn.addEventListener("click", () => {
+  const lastMeal = getLatestMealOverall();
+  if (!lastMeal) return;
+  addMealEntry(lastMeal.name, lastMeal.calories, getDefaultCategoryByTime());
+  showToast(`+${lastMeal.calories} kcal (${lastMeal.name}) eingetragen`);
+});
+
+els.openLastScanBtn.addEventListener("click", () => {
+  const lastScan = state.recentScans[0];
+  if (!lastScan) return;
+  openScannerSheet(lastScan);
+});
+
 els.backdrop.addEventListener("click", closeAllSheets);
 document.querySelectorAll("[data-close-sheet]").forEach((btn) => {
   btn.addEventListener("click", closeAllSheets);
 });
 
-// Category Pickers
 els.categoryPicker.addEventListener("click", (e) => {
   const btn = e.target.closest(".cat-chip");
   if (btn) setActiveCategory(btn.dataset.category);
@@ -799,7 +1030,6 @@ els.scanCategoryPicker.addEventListener("click", (e) => {
   if (btn) setScanCategory(btn.dataset.category);
 });
 
-// Meal Form
 els.mealForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const name = els.mealNameInput.value.trim();
@@ -824,14 +1054,11 @@ els.mealForm.addEventListener("submit", (e) => {
 
 els.deleteMealBtn.addEventListener("click", () => {
   if (!state.editingMealId) return;
-  const list = state.mealsByDate[state.selectedDate] || [];
-  state.mealsByDate[state.selectedDate] = list.filter((m) => m.id !== state.editingMealId);
-  saveMeals();
+  const id = state.editingMealId;
   closeAllSheets();
-  renderDiary();
+  deleteMealById(id);
 });
 
-// Goal Form
 els.goalForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const newGoal = parseInt(els.goalInput.value, 10);
@@ -882,6 +1109,7 @@ els.saveSingleScanBtn.addEventListener("click", () => {
   addMealEntry(`${p.name} (${grams} g)`, kcal, getDefaultCategoryByTime());
   closeAllSheets();
   switchTab("diary");
+  showToast(`+${kcal} kcal eingetragen`);
 });
 
 els.addToRecipeBtn.addEventListener("click", () => {
@@ -940,6 +1168,7 @@ els.saveRecipeBtn.addEventListener("click", () => {
   els.recipeNameInput.value = "";
   closeAllSheets();
   switchTab("diary");
+  showToast(`+${perPortion} kcal (${mealName}) gespeichert`);
 });
 
 document.addEventListener("keydown", (e) => {

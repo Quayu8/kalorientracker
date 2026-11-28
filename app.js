@@ -85,6 +85,10 @@ const els = {
   barChart: document.getElementById("bar-chart"),
   catTotalLabel: document.getElementById("cat-total-label"),
   categoryBreakdown: document.getElementById("category-breakdown"),
+  storageSizeLabel: document.getElementById("storage-size-label"),
+  exportBackupBtn: document.getElementById("export-backup-btn"),
+  importBackupBtn: document.getElementById("import-backup-btn"),
+  importFileInput: document.getElementById("import-file-input"),
 
   toast: document.getElementById("toast"),
   toastMessage: document.getElementById("toast-message"),
@@ -140,8 +144,18 @@ function loadGoal() {
   return Number.isFinite(saved) && saved >= 500 ? saved : 2000;
 }
 
+function safeSetItem(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    showToast("Speicher voll oder blockiert – bitte Backup exportieren.");
+    return false;
+  }
+}
+
 function saveGoal(goal) {
-  localStorage.setItem(STORAGE_KEYS.GOAL, String(goal));
+  safeSetItem(STORAGE_KEYS.GOAL, String(goal));
 }
 
 function loadMeals() {
@@ -154,7 +168,13 @@ function loadMeals() {
 }
 
 function saveMeals() {
-  localStorage.setItem(STORAGE_KEYS.MEALS, JSON.stringify(state.mealsByDate));
+  // Remove empty date arrays to keep storage clean
+  for (const key of Object.keys(state.mealsByDate)) {
+    if (!Array.isArray(state.mealsByDate[key]) || state.mealsByDate[key].length === 0) {
+      delete state.mealsByDate[key];
+    }
+  }
+  safeSetItem(STORAGE_KEYS.MEALS, JSON.stringify(state.mealsByDate));
 }
 
 function loadRecentScans() {
@@ -171,7 +191,64 @@ function saveRecentScan(product) {
     (p) => p.barcode !== product.barcode && p.name !== product.name
   );
   state.recentScans = [product, ...filtered].slice(0, 8);
-  localStorage.setItem(STORAGE_KEYS.RECENT_SCANS, JSON.stringify(state.recentScans));
+  safeSetItem(STORAGE_KEYS.RECENT_SCANS, JSON.stringify(state.recentScans));
+}
+
+function getStorageSizeKB() {
+  const totalBytes = Object.values(STORAGE_KEYS).reduce((sum, k) => {
+    const val = localStorage.getItem(k) || "";
+    return sum + new Blob([val]).size;
+  }, 0);
+  return (totalBytes / 1024).toFixed(1).replace(".", ",");
+}
+
+function exportBackup() {
+  const payload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    dailyGoal: state.dailyGoal,
+    mealsByDate: state.mealsByDate,
+    recentScans: state.recentScans,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `kalorien-backup-${getTodayKey()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast("Backup heruntergeladen");
+}
+
+function importBackupFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(String(reader.result || "{}"));
+      if (typeof data !== "object" || !data.mealsByDate || typeof data.mealsByDate !== "object") {
+        throw new Error("Ungültiges Format");
+      }
+      if (Number.isFinite(Number(data.dailyGoal)) && Number(data.dailyGoal) >= 500) {
+        state.dailyGoal = Math.round(Number(data.dailyGoal));
+        saveGoal(state.dailyGoal);
+      }
+      state.mealsByDate = data.mealsByDate;
+      saveMeals();
+      if (Array.isArray(data.recentScans)) {
+        state.recentScans = data.recentScans.slice(0, 8);
+        safeSetItem(STORAGE_KEYS.RECENT_SCANS, JSON.stringify(state.recentScans));
+      }
+      renderStats();
+      renderDiary();
+      showToast("Backup erfolgreich wiederhergestellt");
+    } catch {
+      showToast("Ungültige Backup-Datei");
+    }
+  };
+  reader.readAsText(file);
 }
 
 // ==================== COLOR GRADIENT SYSTEM ====================
@@ -614,6 +691,10 @@ function renderStats() {
     `;
     els.categoryBreakdown.appendChild(row);
   });
+
+  if (els.storageSizeLabel) {
+    els.storageSizeLabel.textContent = `Speicherverbrauch: ${getStorageSizeKB()} KB`;
+  }
 }
 
 // ==================== MEAL & GOAL SHEETS ====================
@@ -1169,6 +1250,15 @@ els.saveRecipeBtn.addEventListener("click", () => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeAllSheets();
+});
+
+// Backup Events
+els.exportBackupBtn.addEventListener("click", exportBackup);
+els.importBackupBtn.addEventListener("click", () => els.importFileInput.click());
+els.importFileInput.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  importBackupFile(file);
+  e.target.value = "";
 });
 
 // Initial render

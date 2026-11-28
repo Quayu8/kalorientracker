@@ -173,6 +173,21 @@
           </div>
           <div id="category-breakdown" class="category-breakdown"></div>
         </section>
+
+        <!-- Backup & Storage Card -->
+        <section class="chart-card" aria-label="Datensicherung">
+          <div class="chart-header">
+            <div>
+              <h2 class="card-title">Datensicherung</h2>
+              <span id="storage-size-label" class="chart-sub">Speicherverbrauch: 0 KB</span>
+            </div>
+          </div>
+          <div class="backup-actions">
+            <button type="button" id="export-backup-btn" class="secondary-btn">Backup exportieren</button>
+            <button type="button" id="import-backup-btn" class="backup-import-btn">Backup importieren</button>
+            <input type="file" id="import-file-input" accept="application/json,.json" class="hidden" />
+          </div>
+        </section>
       </main>
     </div>
 

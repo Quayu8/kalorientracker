@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Kalorien" />
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <title>Kalorien-Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="date-nav">
+        <button id="prev-day-btn" class="icon-btn" aria-label="Vorheriger Tag">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button id="date-label-btn" class="date-title" aria-label="Zu heute springen">Heute</button>
+        <button id="next-day-btn" class="icon-btn" aria-label="Nächster Tag">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+      <button id="open-goal-btn" class="goal-pill" aria-label="Tagesziel ändern">
+        <span>Ziel: <strong id="header-goal-value">2000</strong></span>
+      </button>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Summary Card with Progress Ring -->
+      <section class="summary-card" aria-label="Tagesübersicht">
+        <div class="ring-container">
+          <svg class="progress-ring" viewBox="0 0 200 200">
+            <circle class="ring-bg" cx="100" cy="100" r="84" />
+            <circle id="ring-progress" class="ring-fg" cx="100" cy="100" r="84" />
+          </svg>
+          <div class="ring-center">
+            <span id="remaining-value" class="remaining-number">2000</span>
+            <span id="remaining-label" class="remaining-label">kcal übrig</span>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-item">
+            <span class="stat-label">Gegessen</span>
+            <span id="consumed-value" class="stat-value">0</span>
+          </div>
+          <div class="stat-divider"></div>
+          <div class="stat-item clickable" id="stat-goal-trigger" role="button" tabindex="0">
+            <span class="stat-label">Tagesziel</span>
+            <span id="goal-value" class="stat-value">2000</span>
+          </div>
+          <div class="stat-divider"></div>
+          <div class="stat-item">
+            <span class="stat-label">Fortschritt</span>
+            <span id="percent-value" class="stat-value">0%</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Meals List grouped by category -->
+      <section class="meals-section" aria-label="Mahlzeiten">
+        <div class="section-header">
+          <h2>Mahlzeiten</h2>
+          <span id="meals-count" class="meals-count">0 Einträge</span>
+        </div>
+
+        <div id="meals-list" class="meals-list">
+          <!-- Dynamically populated -->
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Add Button -->
+    <div class="fab-wrapper">
+      <button id="open-add-btn" class="fab" aria-label="Mahlzeit hinzufügen">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Mahlzeit eintragen</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Sheet Backdrop -->
+  <div id="sheet-backdrop" class="sheet-backdrop hidden"></div>
+
+  <!-- Add / Edit Meal Bottom Sheet -->
+  <div id="meal-sheet" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="meal-sheet-title">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h3 id="meal-sheet-title">Mahlzeit eintragen</h3>
+      <button class="close-btn" data-close-sheet aria-label="Schließen">Fertig</button>
+    </div>
+
+    <form id="meal-form" class="sheet-form">
+      <input type="hidden" id="meal-id" />
+
+      <div class="form-group">
+        <label for="meal-category">Kategorie</label>
+        <div class="category-picker" id="category-picker">
+          <button type="button" class="cat-chip active" data-category="fruehstueck">🥐 Frühstück</button>
+          <button type="button" class="cat-chip" data-category="mittag">🥗 Mittag</button>
+          <button type="button" class="cat-chip" data-category="abend">🍽️ Abend</button>
+          <button type="button" class="cat-chip" data-category="snack">🍎 Snack</button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="meal-name">Mahlzeit</label>
+        <input id="meal-name" type="text" placeholder="z. B. Haferflocken mit Beeren" required autocomplete="off" />
+      </div>
+
+      <div class="form-group">
+        <label for="meal-calories">Kalorien (kcal)</label>
+        <input id="meal-calories" type="number" inputmode="numeric" min="1" max="10000" placeholder="z. B. 350" required />
+      </div>
+
+      <!-- Quick Suggestions -->
+      <div class="quick-picks" id="quick-picks">
+        <span class="quick-label">Schnellauswahl</span>
+        <div class="quick-chips" id="quick-chips"></div>
+      </div>
+
+      <div class="sheet-actions">
+        <button type="submit" id="save-meal-btn" class="primary-btn">Speichern</button>
+        <button type="button" id="delete-meal-btn" class="danger-btn hidden">Eintrag löschen</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Goal Setting Bottom Sheet -->
+  <div id="goal-sheet" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="goal-sheet-title">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h3 id="goal-sheet-title">Tagesziel festlegen</h3>
+      <button class="close-btn" data-close-sheet aria-label="Schließen">Abbrechen</button>
+    </div>
+
+    <form id="goal-form" class="sheet-form">
+      <div class="form-group">
+        <label for="goal-input">Kalorienziel pro Tag (kcal)</label>
+        <input id="goal-input" type="number" inputmode="numeric" min="500" max="10000" step="50" required />
+      </div>
+
+      <div class="preset-goals">
+        <button type="button" class="preset-btn" data-goal="1600">1600</button>
+        <button type="button" class="preset-btn" data-goal="1800">1800</button>
+        <button type="button" class="preset-btn" data-goal="2000">2000</button>
+        <button type="button" class="preset-btn" data-goal="2200">2200</button>
+        <button type="button" class="preset-btn" data-goal="2500">2500</button>
+      </div>
+
+      <div class="sheet-actions">
+        <button type="submit" class="primary-btn">Ziel speichern</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -25,15 +25,33 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * 84;
 
 // State
 let state = {
+  activeTab: "diary",
+  statsRange: 7,
   selectedDate: getTodayKey(),
   dailyGoal: loadGoal(),
   mealsByDate: loadMeals(),
   activeCategory: "fruehstueck",
+  scanCategory: getDefaultCategoryByTime(),
   editingMealId: null,
+  scannedProduct: null,
+  recipeIngredients: [],
+  recipePortions: 1,
 };
+
+// Scanner runtime state
+let html5QrCode = null;
+let isScanning = false;
+let isFetchingBarcode = false;
 
 // DOM Elements
 const els = {
+  // Views & Tabs
+  viewDiary: document.getElementById("view-diary"),
+  viewStats: document.getElementById("view-stats"),
+  tabItems: document.querySelectorAll(".tab-item[data-tab]"),
+  tabScanBtn: document.getElementById("tab-scan-btn"),
+
+  // Diary Header
   prevDayBtn: document.getElementById("prev-day-btn"),
   nextDayBtn: document.getElementById("next-day-btn"),
   dateLabelBtn: document.getElementById("date-label-btn"),
@@ -41,6 +59,7 @@ const els = {
   openGoalBtn: document.getElementById("open-goal-btn"),
   statGoalTrigger: document.getElementById("stat-goal-trigger"),
 
+  // Ring & Stats
   ringProgress: document.getElementById("ring-progress"),
   remainingValue: document.getElementById("remaining-value"),
   remainingLabel: document.getElementById("remaining-label"),
@@ -48,16 +67,30 @@ const els = {
   goalValue: document.getElementById("goal-value"),
   percentValue: document.getElementById("percent-value"),
 
+  // Diary Actions & List
+  openAddBtn: document.getElementById("open-add-btn"),
+  openScanBtn: document.getElementById("open-scan-btn"),
   mealsCount: document.getElementById("meals-count"),
   mealsList: document.getElementById("meals-list"),
 
-  openAddBtn: document.getElementById("open-add-btn"),
-  backdrop: document.getElementById("sheet-backdrop"),
+  // Stats View
+  segBtns: document.querySelectorAll(".seg-btn"),
+  statAvg: document.getElementById("stat-avg"),
+  statOnTarget: document.getElementById("stat-on-target"),
+  statMin: document.getElementById("stat-min"),
+  statMax: document.getElementById("stat-max"),
+  chartGoalBadge: document.getElementById("chart-goal-badge"),
+  chartGoalLine: document.getElementById("chart-goal-line"),
+  chartSelectedInfo: document.getElementById("chart-selected-info"),
+  barChart: document.getElementById("bar-chart"),
+  catTotalLabel: document.getElementById("cat-total-label"),
+  categoryBreakdown: document.getElementById("category-breakdown"),
 
+  // Sheets
+  backdrop: document.getElementById("sheet-backdrop"),
   mealSheet: document.getElementById("meal-sheet"),
   mealSheetTitle: document.getElementById("meal-sheet-title"),
   mealForm: document.getElementById("meal-form"),
-  mealIdInput: document.getElementById("meal-id"),
   mealNameInput: document.getElementById("meal-name"),
   mealCaloriesInput: document.getElementById("meal-calories"),
   categoryPicker: document.getElementById("category-picker"),
@@ -67,9 +100,36 @@ const els = {
   goalSheet: document.getElementById("goal-sheet"),
   goalForm: document.getElementById("goal-form"),
   goalInput: document.getElementById("goal-input"),
+
+  // Scanner & Cooking Sheet
+  scannerSheet: document.getElementById("scanner-sheet"),
+  cameraSection: document.getElementById("camera-section"),
+  scannerStatus: document.getElementById("scanner-status"),
+  manualBarcodeForm: document.getElementById("manual-barcode-form"),
+  manualBarcodeInput: document.getElementById("manual-barcode-input"),
+  productCard: document.getElementById("product-card"),
+  productName: document.getElementById("product-name"),
+  productMeta: document.getElementById("product-meta"),
+  rescanBtn: document.getElementById("rescan-btn"),
+  gramInput: document.getElementById("gram-input"),
+  calcKcal: document.getElementById("calc-kcal"),
+  addToRecipeBtn: document.getElementById("add-to-recipe-btn"),
+  saveSingleScanBtn: document.getElementById("save-single-scan-btn"),
+
+  recipeSection: document.getElementById("recipe-section"),
+  recipeItems: document.getElementById("recipe-items"),
+  clearRecipeBtn: document.getElementById("clear-recipe-btn"),
+  recipeNameInput: document.getElementById("recipe-name-input"),
+  portionMinus: document.getElementById("portion-minus"),
+  portionPlus: document.getElementById("portion-plus"),
+  portionValue: document.getElementById("portion-value"),
+  recipePerPortion: document.getElementById("recipe-per-portion"),
+  recipeTotalSub: document.getElementById("recipe-total-sub"),
+  scanCategoryPicker: document.getElementById("scan-category-picker"),
+  saveRecipeBtn: document.getElementById("save-recipe-btn"),
 };
 
-// Storage helpers
+// ==================== STORAGE ====================
 function loadGoal() {
   const saved = parseInt(localStorage.getItem(STORAGE_KEYS.GOAL), 10);
   return Number.isFinite(saved) && saved >= 500 ? saved : 2000;
@@ -92,7 +152,7 @@ function saveMeals() {
   localStorage.setItem(STORAGE_KEYS.MEALS, JSON.stringify(state.mealsByDate));
 }
 
-// Date helpers
+// ==================== DATE HELPERS ====================
 function formatDateKey(date) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -119,8 +179,6 @@ function formatDateLabel(key) {
   const todayKey = getTodayKey();
   if (key === todayKey) return "Heute";
   if (key === shiftDate(todayKey, -1)) return "Gestern";
-  if (key === shiftDate(todayKey, 1)) return "Morgen";
-
   const date = parseDateKey(key);
   return date.toLocaleDateString("de-DE", {
     weekday: "short",
@@ -143,8 +201,29 @@ function formatTime(isoString) {
   return date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 }
 
-// Rendering
-function render() {
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ==================== TABS ====================
+function switchTab(tab) {
+  state.activeTab = tab;
+  els.viewDiary.classList.toggle("active", tab === "diary");
+  els.viewStats.classList.toggle("active", tab === "stats");
+  els.tabItems.forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tab);
+  });
+  if (tab === "stats") {
+    renderStats();
+  } else {
+    renderDiary();
+  }
+}
+
+// ==================== RENDER DIARY ====================
+function renderDiary() {
   const meals = state.mealsByDate[state.selectedDate] || [];
   const consumed = meals.reduce((sum, m) => sum + m.calories, 0);
   const goal = state.dailyGoal;
@@ -152,12 +231,10 @@ function render() {
   const ratio = goal > 0 ? consumed / goal : 0;
   const percent = Math.round(ratio * 100);
 
-  // Header
   els.dateLabelBtn.textContent = formatDateLabel(state.selectedDate);
   els.headerGoalValue.textContent = goal.toLocaleString("de-DE");
   els.nextDayBtn.disabled = state.selectedDate >= getTodayKey();
 
-  // Progress ring
   const clampedRatio = Math.min(Math.max(ratio, 0), 1);
   const offset = RING_CIRCUMFERENCE * (1 - clampedRatio);
   els.ringProgress.style.strokeDasharray = `${RING_CIRCUMFERENCE}`;
@@ -172,19 +249,15 @@ function render() {
     els.remainingValue.textContent = `+${Math.abs(remaining).toLocaleString("de-DE")}`;
     els.remainingLabel.textContent = "kcal über Ziel";
   } else {
-    if (ratio >= 0.85) {
-      els.ringProgress.classList.add("warning");
-    }
+    if (ratio >= 0.85) els.ringProgress.classList.add("warning");
     els.remainingValue.textContent = remaining.toLocaleString("de-DE");
     els.remainingLabel.textContent = "kcal übrig";
   }
 
-  // Stats
   els.consumedValue.textContent = consumed.toLocaleString("de-DE");
   els.goalValue.textContent = goal.toLocaleString("de-DE");
   els.percentValue.textContent = `${percent}%`;
 
-  // Meals list
   els.mealsCount.textContent =
     meals.length === 1 ? "1 Eintrag" : `${meals.length} Einträge`;
 
@@ -197,7 +270,7 @@ function renderMealsList(meals) {
       <div class="empty-state">
         <div class="empty-icon">🥗</div>
         <p class="empty-title">Noch keine Mahlzeiten</p>
-        <p class="empty-sub">Tippe unten auf „Mahlzeit eintragen“, um zu starten.</p>
+        <p class="empty-sub">Tippe auf „Mahlzeit“ oder „Scannen & Kochen“, um zu starten.</p>
       </div>
     `;
     return;
@@ -210,7 +283,6 @@ function renderMealsList(meals) {
     if (items.length === 0) return;
 
     const catSum = items.reduce((sum, m) => sum + m.calories, 0);
-
     const card = document.createElement("div");
     card.className = "category-card";
 
@@ -240,12 +312,6 @@ function renderMealsList(meals) {
         </div>
       `;
       row.addEventListener("click", () => openMealSheet(meal));
-      row.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openMealSheet(meal);
-        }
-      });
       card.appendChild(row);
     });
 
@@ -256,6 +322,109 @@ function renderMealsList(meals) {
   els.mealsList.appendChild(fragment);
 }
 
+// ==================== RENDER STATS ====================
+function renderStats() {
+  const days = state.statsRange;
+  const todayKey = getTodayKey();
+  const goal = state.dailyGoal;
+
+  const series = [];
+  const catTotals = { fruehstueck: 0, mittag: 0, abend: 0, snack: 0 };
+
+  for (let i = days - 1; i >= 0; i--) {
+    const key = shiftDate(todayKey, -i);
+    const meals = state.mealsByDate[key] || [];
+    const total = meals.reduce((sum, m) => sum + m.calories, 0);
+    meals.forEach((m) => {
+      if (catTotals[m.category] !== undefined) catTotals[m.category] += m.calories;
+    });
+    series.push({ key, total, count: meals.length });
+  }
+
+  const tracked = series.filter((d) => d.total > 0);
+  const trackedSum = tracked.reduce((s, d) => s + d.total, 0);
+  const avg = tracked.length > 0 ? Math.round(trackedSum / tracked.length) : 0;
+  const onTarget = tracked.filter((d) => d.total <= goal).length;
+  const minVal = tracked.length > 0 ? Math.min(...tracked.map((d) => d.total)) : null;
+  const maxVal = tracked.length > 0 ? Math.max(...tracked.map((d) => d.total)) : null;
+
+  els.statAvg.textContent = avg.toLocaleString("de-DE");
+  els.statOnTarget.textContent = `${onTarget} / ${tracked.length}`;
+  els.statMin.textContent = minVal !== null ? minVal.toLocaleString("de-DE") : "–";
+  els.statMax.textContent = maxVal !== null ? maxVal.toLocaleString("de-DE") : "–";
+  els.chartGoalBadge.textContent = `Ziel: ${goal.toLocaleString("de-DE")}`;
+  els.chartSelectedInfo.textContent = "Tippe auf einen Balken für Details";
+
+  // Bar Chart
+  const chartMax = Math.max(goal * 1.15, ...series.map((d) => d.total), 500);
+  const goalLineBottomPct = Math.min((goal / chartMax) * 100, 96);
+  // Offset for the 20px label area at bottom
+  els.chartGoalLine.style.bottom = `calc(22px + (100% - 34px) * ${goalLineBottomPct / 100})`;
+
+  els.barChart.classList.toggle("dense", days > 7);
+  els.barChart.innerHTML = "";
+
+  series.forEach((day, idx) => {
+    const col = document.createElement("div");
+    col.className = "bar-col";
+
+    const pct = day.total > 0 ? Math.max((day.total / chartMax) * 100, 4) : 0;
+    const isOver = day.total > goal;
+    const fillClass = day.total === 0 ? "empty" : isOver ? "over" : "";
+
+    const dateObj = parseDateKey(day.key);
+    let label = "";
+    if (days <= 7) {
+      label = dateObj.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
+    } else if (idx === 0 || idx === series.length - 1 || idx % 6 === 0) {
+      label = `${dateObj.getDate()}.${dateObj.getMonth() + 1}.`;
+    }
+
+    col.innerHTML = `
+      <div class="bar-track">
+        <div class="bar-fill ${fillClass}" style="height: ${day.total > 0 ? pct : 3}%"></div>
+      </div>
+      <span class="bar-label">${label}</span>
+    `;
+
+    col.addEventListener("click", () => {
+      els.barChart.querySelectorAll(".bar-col").forEach((c) => c.classList.remove("selected"));
+      col.classList.add("selected");
+      const niceDate = dateObj.toLocaleDateString("de-DE", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      });
+      els.chartSelectedInfo.textContent = `${niceDate}: ${day.total.toLocaleString("de-DE")} kcal`;
+    });
+
+    els.barChart.appendChild(col);
+  });
+
+  // Category Breakdown
+  const grandTotal = Object.values(catTotals).reduce((a, b) => a + b, 0);
+  els.catTotalLabel.textContent = `Gesamt: ${grandTotal.toLocaleString("de-DE")} kcal`;
+  els.categoryBreakdown.innerHTML = "";
+
+  CATEGORIES.forEach((cat) => {
+    const val = catTotals[cat.id] || 0;
+    const share = grandTotal > 0 ? Math.round((val / grandTotal) * 100) : 0;
+    const row = document.createElement("div");
+    row.className = "cat-bar-row";
+    row.innerHTML = `
+      <div class="cat-bar-top">
+        <span>${cat.emoji} ${cat.label}</span>
+        <span class="cat-bar-val">${val.toLocaleString("de-DE")} kcal (${share}%)</span>
+      </div>
+      <div class="cat-bar-track">
+        <div class="cat-bar-fill" style="width: ${share}%"></div>
+      </div>
+    `;
+    els.categoryBreakdown.appendChild(row);
+  });
+}
+
+// ==================== MEAL & GOAL SHEETS ====================
 function renderQuickChips() {
   const recent = getRecentUniqueMeals(4);
   const combined = [...recent];
@@ -300,13 +469,6 @@ function getRecentUniqueMeals(limit) {
   return result;
 }
 
-function escapeHtml(str) {
-  const div = document.createElement("div");
-  div.textContent = str;
-  return div.innerHTML;
-}
-
-// Sheets
 function openMealSheet(meal = null) {
   state.editingMealId = meal ? meal.id : null;
 
@@ -327,10 +489,7 @@ function openMealSheet(meal = null) {
   renderQuickChips();
   els.backdrop.classList.remove("hidden");
   els.mealSheet.classList.remove("hidden");
-
-  if (!meal) {
-    setTimeout(() => els.mealNameInput.focus(), 180);
-  }
+  if (!meal) setTimeout(() => els.mealNameInput.focus(), 180);
 }
 
 function openGoalSheet() {
@@ -341,9 +500,11 @@ function openGoalSheet() {
 }
 
 function closeAllSheets() {
+  stopBarcodeScanner();
   els.backdrop.classList.add("hidden");
   els.mealSheet.classList.add("hidden");
   els.goalSheet.classList.add("hidden");
+  els.scannerSheet.classList.add("hidden");
   document.activeElement?.blur();
 }
 
@@ -354,91 +515,323 @@ function setActiveCategory(categoryId) {
   });
 }
 
-// Event Listeners
+function setScanCategory(categoryId) {
+  state.scanCategory = categoryId;
+  els.scanCategoryPicker.querySelectorAll(".cat-chip").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.category === categoryId);
+  });
+}
+
+function addMealEntry(name, calories, category) {
+  const list = state.mealsByDate[state.selectedDate] || [];
+  list.push({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name,
+    calories: Math.max(1, Math.round(calories)),
+    category,
+    createdAt: new Date().toISOString(),
+  });
+  state.mealsByDate[state.selectedDate] = list;
+  saveMeals();
+  if (state.activeTab === "stats") {
+    renderStats();
+  } else {
+    renderDiary();
+  }
+}
+
+// ==================== BARCODE SCANNER & COOKING ====================
+function openScannerSheet() {
+  state.scannedProduct = null;
+  setScanCategory(getDefaultCategoryByTime());
+  els.productCard.classList.add("hidden");
+  els.cameraSection.classList.remove("hidden");
+  els.manualBarcodeInput.value = "";
+  renderRecipeBasket();
+
+  els.backdrop.classList.remove("hidden");
+  els.scannerSheet.classList.remove("hidden");
+  startBarcodeScanner();
+}
+
+function setScannerStatus(text, isError = false) {
+  els.scannerStatus.textContent = text;
+  els.scannerStatus.classList.toggle("error", isError);
+}
+
+async function startBarcodeScanner() {
+  if (isScanning) return;
+
+  if (typeof Html5Qrcode === "undefined") {
+    setScannerStatus("Scanner-Bibliothek offline – bitte Barcode manuell eingeben.", true);
+    return;
+  }
+
+  setScannerStatus("Kamera wird gestartet…");
+  try {
+    if (!html5QrCode) {
+      html5QrCode = new Html5Qrcode("barcode-reader");
+    }
+
+    const formats =
+      typeof Html5QrcodeSupportedFormats !== "undefined"
+        ? [
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.EAN_8,
+            Html5QrcodeSupportedFormats.UPC_A,
+            Html5QrcodeSupportedFormats.UPC_E,
+            Html5QrcodeSupportedFormats.CODE_128,
+          ]
+        : undefined;
+
+    await html5QrCode.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: { width: 250, height: 120 },
+        aspectRatio: 1.4,
+        formatsToSupport: formats,
+      },
+      (decodedText) => {
+        if (!isFetchingBarcode) {
+          handleBarcodeDetected(decodedText);
+        }
+      },
+      () => {
+        // Ignore frame decode misses
+      }
+    );
+
+    isScanning = true;
+    setScannerStatus("Halte einen Produkt-Barcode in den Rahmen.");
+  } catch (err) {
+    isScanning = false;
+    setScannerStatus(
+      "Kamera nicht verfügbar (HTTPS & Kamerazugriff nötig). Du kannst den Barcode unten eintippen.",
+      true
+    );
+  }
+}
+
+async function stopBarcodeScanner() {
+  if (html5QrCode && isScanning) {
+    try {
+      await html5QrCode.stop();
+    } catch {
+      // Ignore stop errors
+    }
+    isScanning = false;
+  }
+}
+
+async function handleBarcodeDetected(rawCode) {
+  const code = String(rawCode).trim().replace(/\D/g, "");
+  if (!code) return;
+
+  isFetchingBarcode = true;
+  await stopBarcodeScanner();
+  setScannerStatus(`Suche Produkt ${code}…`);
+
+  try {
+    const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(
+      code
+    )}.json?fields=product_name,product_name_de,brands,nutriments`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("API-Fehler");
+
+    const data = await res.json();
+    if (data.status !== 1 || !data.product) {
+      setScannerStatus(`Kein Produkt für Barcode ${code} gefunden.`, true);
+      isFetchingBarcode = false;
+      return;
+    }
+
+    const p = data.product;
+    const nutr = p.nutriments || {};
+    let kcal100 =
+      nutr["energy-kcal_100g"] ??
+      nutr["energy-kcal"] ??
+      (nutr["energy-kj_100g"] ? Math.round(nutr["energy-kj_100g"] / 4.184) : null);
+
+    if (kcal100 === null || kcal100 === undefined || !Number.isFinite(Number(kcal100))) {
+      setScannerStatus("Produkt gefunden, aber leider keine kcal-Angaben pro 100 g hinterlegt.", true);
+      isFetchingBarcode = false;
+      return;
+    }
+
+    const rawName = (p.product_name_de || p.product_name || "Unbekanntes Produkt").trim();
+    const brand = p.brands ? p.brands.split(",")[0].trim() : "";
+    const displayName =
+      brand && !rawName.toLowerCase().includes(brand.toLowerCase())
+        ? `${rawName} (${brand})`
+        : rawName;
+
+    state.scannedProduct = {
+      barcode: code,
+      name: displayName,
+      kcalPer100g: Math.round(Number(kcal100)),
+    };
+
+    showScannedProduct();
+  } catch {
+    setScannerStatus("Fehler beim Abrufen der Produktdaten. Bitte Verbindung prüfen.", true);
+  } finally {
+    isFetchingBarcode = false;
+  }
+}
+
+function showScannedProduct() {
+  const p = state.scannedProduct;
+  if (!p) return;
+
+  els.cameraSection.classList.add("hidden");
+  els.productCard.classList.remove("hidden");
+
+  els.productName.textContent = p.name;
+  els.productMeta.textContent = `${p.kcalPer100g} kcal pro 100 g`;
+  els.gramInput.value = "100";
+  updateGramCalculation();
+}
+
+function updateGramCalculation() {
+  const p = state.scannedProduct;
+  if (!p) return;
+  const grams = parseFloat(els.gramInput.value) || 0;
+  const kcal = Math.round((p.kcalPer100g * grams) / 100);
+  els.calcKcal.textContent = `${kcal.toLocaleString("de-DE")} kcal`;
+  return { grams, kcal };
+}
+
+function renderRecipeBasket() {
+  const items = state.recipeIngredients;
+  if (items.length === 0) {
+    els.recipeSection.classList.add("hidden");
+    return;
+  }
+
+  els.recipeSection.classList.remove("hidden");
+  els.recipeItems.innerHTML = "";
+
+  let totalKcal = 0;
+  items.forEach((item, idx) => {
+    totalKcal += item.calories;
+    const row = document.createElement("div");
+    row.className = "recipe-item";
+    row.innerHTML = `
+      <div class="recipe-item-info">
+        <span class="recipe-item-name">${escapeHtml(item.name)}</span>
+        <span class="recipe-item-sub">${item.grams} g · ${item.calories.toLocaleString("de-DE")} kcal</span>
+      </div>
+      <button type="button" class="recipe-item-remove" aria-label="Entfernen">×</button>
+    `;
+    row.querySelector(".recipe-item-remove").addEventListener("click", () => {
+      state.recipeIngredients.splice(idx, 1);
+      renderRecipeBasket();
+    });
+    els.recipeItems.appendChild(row);
+  });
+
+  const perPortion = Math.round(totalKcal / state.recipePortions);
+  els.portionValue.textContent = String(state.recipePortions);
+  els.recipePerPortion.textContent = `${perPortion.toLocaleString("de-DE")} kcal`;
+  els.recipeTotalSub.textContent = `Gesamt: ${totalKcal.toLocaleString("de-DE")} kcal`;
+}
+
+// ==================== EVENT LISTENERS ====================
+// Tabs
+els.tabItems.forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+els.tabScanBtn.addEventListener("click", openScannerSheet);
+
+// Stats Range
+els.segBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.statsRange = parseInt(btn.dataset.range, 10);
+    els.segBtns.forEach((b) => {
+      const active = b === btn;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    renderStats();
+  });
+});
+
+// Date Navigation
 els.prevDayBtn.addEventListener("click", () => {
   state.selectedDate = shiftDate(state.selectedDate, -1);
-  render();
+  renderDiary();
 });
 
 els.nextDayBtn.addEventListener("click", () => {
   const today = getTodayKey();
   if (state.selectedDate < today) {
     state.selectedDate = shiftDate(state.selectedDate, 1);
-    render();
+    renderDiary();
   }
 });
 
 els.dateLabelBtn.addEventListener("click", () => {
   state.selectedDate = getTodayKey();
-  render();
+  renderDiary();
 });
 
+// Diary Triggers
 els.openAddBtn.addEventListener("click", () => openMealSheet(null));
+els.openScanBtn.addEventListener("click", openScannerSheet);
 els.openGoalBtn.addEventListener("click", openGoalSheet);
 els.statGoalTrigger.addEventListener("click", openGoalSheet);
-els.statGoalTrigger.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault();
-    openGoalSheet();
-  }
-});
 
+// Sheet Closing
 els.backdrop.addEventListener("click", closeAllSheets);
 document.querySelectorAll("[data-close-sheet]").forEach((btn) => {
   btn.addEventListener("click", closeAllSheets);
 });
 
+// Category Pickers
 els.categoryPicker.addEventListener("click", (e) => {
   const btn = e.target.closest(".cat-chip");
   if (btn) setActiveCategory(btn.dataset.category);
 });
 
+els.scanCategoryPicker.addEventListener("click", (e) => {
+  const btn = e.target.closest(".cat-chip");
+  if (btn) setScanCategory(btn.dataset.category);
+});
+
+// Meal Form
 els.mealForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const name = els.mealNameInput.value.trim();
   const calories = parseInt(els.mealCaloriesInput.value, 10);
-
   if (!name || !Number.isFinite(calories) || calories <= 0) return;
 
   const list = state.mealsByDate[state.selectedDate] || [];
-
   if (state.editingMealId) {
     const idx = list.findIndex((m) => m.id === state.editingMealId);
     if (idx !== -1) {
-      list[idx] = {
-        ...list[idx],
-        name,
-        calories,
-        category: state.activeCategory,
-      };
+      list[idx] = { ...list[idx], name, calories, category: state.activeCategory };
     }
+    state.mealsByDate[state.selectedDate] = list;
+    saveMeals();
   } else {
-    list.push({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name,
-      calories,
-      category: state.activeCategory,
-      createdAt: new Date().toISOString(),
-    });
+    addMealEntry(name, calories, state.activeCategory);
   }
 
-  state.mealsByDate[state.selectedDate] = list;
-  saveMeals();
   closeAllSheets();
-  render();
+  renderDiary();
 });
 
 els.deleteMealBtn.addEventListener("click", () => {
   if (!state.editingMealId) return;
   const list = state.mealsByDate[state.selectedDate] || [];
-  state.mealsByDate[state.selectedDate] = list.filter(
-    (m) => m.id !== state.editingMealId
-  );
+  state.mealsByDate[state.selectedDate] = list.filter((m) => m.id !== state.editingMealId);
   saveMeals();
   closeAllSheets();
-  render();
+  renderDiary();
 });
 
+// Goal Form
 els.goalForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const newGoal = parseInt(els.goalInput.value, 10);
@@ -446,7 +839,8 @@ els.goalForm.addEventListener("submit", (e) => {
   state.dailyGoal = newGoal;
   saveGoal(newGoal);
   closeAllSheets();
-  render();
+  if (state.activeTab === "stats") renderStats();
+  else renderDiary();
 });
 
 document.querySelectorAll(".preset-btn").forEach((btn) => {
@@ -455,9 +849,102 @@ document.querySelectorAll(".preset-btn").forEach((btn) => {
   });
 });
 
+// Scanner & Cooking Events
+els.manualBarcodeForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const code = els.manualBarcodeInput.value.trim();
+  if (code) handleBarcodeDetected(code);
+});
+
+els.rescanBtn.addEventListener("click", () => {
+  state.scannedProduct = null;
+  els.productCard.classList.add("hidden");
+  els.cameraSection.classList.remove("hidden");
+  els.manualBarcodeInput.value = "";
+  startBarcodeScanner();
+});
+
+els.gramInput.addEventListener("input", updateGramCalculation);
+
+document.querySelectorAll(".gram-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    els.gramInput.value = btn.dataset.grams;
+    updateGramCalculation();
+  });
+});
+
+els.saveSingleScanBtn.addEventListener("click", () => {
+  const p = state.scannedProduct;
+  if (!p) return;
+  const { grams, kcal } = updateGramCalculation();
+  if (grams <= 0 || kcal <= 0) return;
+
+  addMealEntry(`${p.name} (${grams} g)`, kcal, getDefaultCategoryByTime());
+  closeAllSheets();
+  switchTab("diary");
+});
+
+els.addToRecipeBtn.addEventListener("click", () => {
+  const p = state.scannedProduct;
+  if (!p) return;
+  const { grams, kcal } = updateGramCalculation();
+  if (grams <= 0 || kcal <= 0) return;
+
+  state.recipeIngredients.push({
+    name: p.name,
+    grams,
+    calories: kcal,
+  });
+
+  state.scannedProduct = null;
+  els.productCard.classList.add("hidden");
+  els.cameraSection.classList.remove("hidden");
+  els.manualBarcodeInput.value = "";
+  renderRecipeBasket();
+  startBarcodeScanner();
+});
+
+els.clearRecipeBtn.addEventListener("click", () => {
+  state.recipeIngredients = [];
+  state.recipePortions = 1;
+  renderRecipeBasket();
+});
+
+els.portionMinus.addEventListener("click", () => {
+  if (state.recipePortions > 1) {
+    state.recipePortions -= 1;
+    renderRecipeBasket();
+  }
+});
+
+els.portionPlus.addEventListener("click", () => {
+  if (state.recipePortions < 12) {
+    state.recipePortions += 1;
+    renderRecipeBasket();
+  }
+});
+
+els.saveRecipeBtn.addEventListener("click", () => {
+  if (state.recipeIngredients.length === 0) return;
+  const totalKcal = state.recipeIngredients.reduce((s, i) => s + i.calories, 0);
+  const perPortion = Math.round(totalKcal / state.recipePortions);
+  const customName = els.recipeNameInput.value.trim();
+  const mealName =
+    customName ||
+    `Gekochtes Gericht (${state.recipeIngredients.length} Zutaten)`;
+
+  addMealEntry(mealName, perPortion, state.scanCategory);
+
+  state.recipeIngredients = [];
+  state.recipePortions = 1;
+  els.recipeNameInput.value = "";
+  closeAllSheets();
+  switchTab("diary");
+});
+
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeAllSheets();
 });
 
 // Initial render
-render();
+renderDiary();

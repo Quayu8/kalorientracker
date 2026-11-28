@@ -15,81 +15,160 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Header -->
-    <header class="app-header">
-      <div class="date-nav">
-        <button id="prev-day-btn" class="icon-btn" aria-label="Vorheriger Tag">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    <!-- ==================== VIEW 1: TAGEBUCH ==================== -->
+    <div id="view-diary" class="view active">
+      <header class="app-header">
+        <div class="date-nav">
+          <button id="prev-day-btn" class="icon-btn" aria-label="Vorheriger Tag">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button id="date-label-btn" class="date-title" aria-label="Zu heute springen">Heute</button>
+          <button id="next-day-btn" class="icon-btn" aria-label="Nächster Tag">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+        <button id="open-goal-btn" class="goal-pill" aria-label="Tagesziel ändern">
+          <span>Ziel: <strong id="header-goal-value">2000</strong></span>
         </button>
-        <button id="date-label-btn" class="date-title" aria-label="Zu heute springen">Heute</button>
-        <button id="next-day-btn" class="icon-btn" aria-label="Nächster Tag">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-        </button>
-      </div>
-      <button id="open-goal-btn" class="goal-pill" aria-label="Tagesziel ändern">
-        <span>Ziel: <strong id="header-goal-value">2000</strong></span>
-      </button>
-    </header>
+      </header>
 
-    <!-- Main Content -->
-    <main class="main-content">
-      <!-- Summary Card with Progress Ring -->
-      <section class="summary-card" aria-label="Tagesübersicht">
-        <div class="ring-container">
-          <svg class="progress-ring" viewBox="0 0 200 200">
-            <circle class="ring-bg" cx="100" cy="100" r="84" />
-            <circle id="ring-progress" class="ring-fg" cx="100" cy="100" r="84" />
-          </svg>
-          <div class="ring-center">
-            <span id="remaining-value" class="remaining-number">2000</span>
-            <span id="remaining-label" class="remaining-label">kcal übrig</span>
+      <main class="main-content">
+        <!-- Summary Card with Progress Ring -->
+        <section class="summary-card" aria-label="Tagesübersicht">
+          <div class="ring-container">
+            <svg class="progress-ring" viewBox="0 0 200 200">
+              <circle class="ring-bg" cx="100" cy="100" r="84" />
+              <circle id="ring-progress" class="ring-fg" cx="100" cy="100" r="84" />
+            </svg>
+            <div class="ring-center">
+              <span id="remaining-value" class="remaining-number">2000</span>
+              <span id="remaining-label" class="remaining-label">kcal übrig</span>
+            </div>
           </div>
+
+          <div class="stats-row">
+            <div class="stat-item">
+              <span class="stat-label">Gegessen</span>
+              <span id="consumed-value" class="stat-value">0</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item clickable" id="stat-goal-trigger" role="button" tabindex="0">
+              <span class="stat-label">Tagesziel</span>
+              <span id="goal-value" class="stat-value">2000</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item">
+              <span class="stat-label">Fortschritt</span>
+              <span id="percent-value" class="stat-value">0%</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Quick Action Row -->
+        <div class="action-row">
+          <button id="open-add-btn" class="action-btn primary">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Mahlzeit</span>
+          </button>
+          <button id="open-scan-btn" class="action-btn secondary">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="8" x2="7" y2="16"/><line x1="11" y1="8" x2="11" y2="16"/><line x1="15" y1="8" x2="15" y2="16"/><line x1="17" y1="8" x2="17" y2="16"/></svg>
+            <span>Scannen & Kochen</span>
+          </button>
         </div>
 
-        <div class="stats-row">
-          <div class="stat-item">
-            <span class="stat-label">Gegessen</span>
-            <span id="consumed-value" class="stat-value">0</span>
+        <!-- Meals List -->
+        <section class="meals-section" aria-label="Mahlzeiten">
+          <div class="section-header">
+            <h2>Mahlzeiten</h2>
+            <span id="meals-count" class="meals-count">0 Einträge</span>
           </div>
-          <div class="stat-divider"></div>
-          <div class="stat-item clickable" id="stat-goal-trigger" role="button" tabindex="0">
-            <span class="stat-label">Tagesziel</span>
-            <span id="goal-value" class="stat-value">2000</span>
-          </div>
-          <div class="stat-divider"></div>
-          <div class="stat-item">
-            <span class="stat-label">Fortschritt</span>
-            <span id="percent-value" class="stat-value">0%</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Meals List grouped by category -->
-      <section class="meals-section" aria-label="Mahlzeiten">
-        <div class="section-header">
-          <h2>Mahlzeiten</h2>
-          <span id="meals-count" class="meals-count">0 Einträge</span>
-        </div>
-
-        <div id="meals-list" class="meals-list">
-          <!-- Dynamically populated -->
-        </div>
-      </section>
-    </main>
-
-    <!-- Floating Add Button -->
-    <div class="fab-wrapper">
-      <button id="open-add-btn" class="fab" aria-label="Mahlzeit hinzufügen">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>Mahlzeit eintragen</span>
-      </button>
+          <div id="meals-list" class="meals-list"></div>
+        </section>
+      </main>
     </div>
+
+    <!-- ==================== VIEW 2: STATISTIK ==================== -->
+    <div id="view-stats" class="view">
+      <header class="app-header stats-header">
+        <h1 class="page-title">Statistik</h1>
+        <div class="segmented-control" role="tablist">
+          <button class="seg-btn active" data-range="7" role="tab" aria-selected="true">7 Tage</button>
+          <button class="seg-btn" data-range="30" role="tab" aria-selected="false">30 Tage</button>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- KPI Grid -->
+        <section class="kpi-grid" aria-label="Kennzahlen">
+          <div class="kpi-card">
+            <span class="kpi-label">Ø pro Tag</span>
+            <span id="stat-avg" class="kpi-value">0</span>
+            <span class="kpi-sub">kcal (getrackte Tage)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Im Ziel</span>
+            <span id="stat-on-target" class="kpi-value">0 / 0</span>
+            <span class="kpi-sub">Tage ≤ Ziel</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Niedrigster Tag</span>
+            <span id="stat-min" class="kpi-value">–</span>
+            <span class="kpi-sub">kcal</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Höchster Tag</span>
+            <span id="stat-max" class="kpi-value">–</span>
+            <span class="kpi-sub">kcal</span>
+          </div>
+        </section>
+
+        <!-- Bar Chart Card -->
+        <section class="chart-card" aria-label="Kalorienverlauf">
+          <div class="chart-header">
+            <div>
+              <h2 class="card-title">Verlauf</h2>
+              <span id="chart-selected-info" class="chart-sub">Tippe auf einen Balken für Details</span>
+            </div>
+            <span id="chart-goal-badge" class="goal-badge">Ziel: 2000</span>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-goal-line" class="chart-goal-line"></div>
+            <div id="bar-chart" class="bar-chart"></div>
+          </div>
+        </section>
+
+        <!-- Category Breakdown Card -->
+        <section class="chart-card" aria-label="Verteilung nach Kategorie">
+          <div class="chart-header">
+            <h2 class="card-title">Nach Kategorie</h2>
+            <span id="cat-total-label" class="chart-sub">Gesamt: 0 kcal</span>
+          </div>
+          <div id="category-breakdown" class="category-breakdown"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ==================== BOTTOM TAB BAR ==================== -->
+    <nav class="tab-bar" aria-label="Navigation">
+      <button class="tab-item active" data-tab="diary">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>Tagebuch</span>
+      </button>
+      <button class="tab-item" id="tab-scan-btn">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="8" y1="8" x2="8" y2="16"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="16" y1="8" x2="16" y2="16"/></svg>
+        <span>Scanner</span>
+      </button>
+      <button class="tab-item" data-tab="stats">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>Statistik</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Sheet Backdrop -->
   <div id="sheet-backdrop" class="sheet-backdrop hidden"></div>
 
-  <!-- Add / Edit Meal Bottom Sheet -->
+  <!-- ==================== ADD / EDIT MEAL SHEET ==================== -->
   <div id="meal-sheet" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="meal-sheet-title">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
@@ -101,7 +180,7 @@
       <input type="hidden" id="meal-id" />
 
       <div class="form-group">
-        <label for="meal-category">Kategorie</label>
+        <label>Kategorie</label>
         <div class="category-picker" id="category-picker">
           <button type="button" class="cat-chip active" data-category="fruehstueck">🥐 Frühstück</button>
           <button type="button" class="cat-chip" data-category="mittag">🥗 Mittag</button>
@@ -120,8 +199,7 @@
         <input id="meal-calories" type="number" inputmode="numeric" min="1" max="10000" placeholder="z. B. 350" required />
       </div>
 
-      <!-- Quick Suggestions -->
-      <div class="quick-picks" id="quick-picks">
+      <div class="quick-picks">
         <span class="quick-label">Schnellauswahl</span>
         <div class="quick-chips" id="quick-chips"></div>
       </div>
@@ -133,7 +211,7 @@
     </form>
   </div>
 
-  <!-- Goal Setting Bottom Sheet -->
+  <!-- ==================== GOAL SHEET ==================== -->
   <div id="goal-sheet" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="goal-sheet-title">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
@@ -161,6 +239,113 @@
     </form>
   </div>
 
+  <!-- ==================== BARCODE SCANNER & COOKING SHEET ==================== -->
+  <div id="scanner-sheet" class="bottom-sheet tall hidden" role="dialog" aria-modal="true" aria-labelledby="scanner-sheet-title">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h3 id="scanner-sheet-title">Barcode-Scanner</h3>
+      <button class="close-btn" data-close-sheet aria-label="Schließen">Schließen</button>
+    </div>
+
+    <div class="scanner-body">
+      <!-- Camera Viewfinder -->
+      <div id="camera-section" class="camera-section">
+        <div id="barcode-reader" class="barcode-reader"></div>
+        <div id="scanner-status" class="scanner-status">Kamera wird gestartet…</div>
+
+        <!-- Manual Barcode Fallback -->
+        <form id="manual-barcode-form" class="manual-barcode-row">
+          <input id="manual-barcode-input" type="text" inputmode="numeric" placeholder="Oder Barcode eintippen (z. B. 4000417025005)" />
+          <button type="submit" class="mini-btn">Suchen</button>
+        </form>
+      </div>
+
+      <!-- Scanned Product Result & Gram Calculator -->
+      <div id="product-card" class="product-card hidden">
+        <div class="product-top">
+          <div>
+            <div id="product-name" class="product-name">Produktname</div>
+            <div id="product-meta" class="product-meta">100 kcal / 100 g</div>
+          </div>
+          <button type="button" id="rescan-btn" class="text-btn">Neu scannen</button>
+        </div>
+
+        <div class="gram-calc">
+          <div class="gram-input-row">
+            <label for="gram-input">Menge (Gramm / ml)</label>
+            <input id="gram-input" type="number" inputmode="decimal" min="1" max="10000" value="100" />
+          </div>
+          <div class="gram-presets">
+            <button type="button" class="gram-chip" data-grams="25">25g</button>
+            <button type="button" class="gram-chip" data-grams="50">50g</button>
+            <button type="button" class="gram-chip" data-grams="100">100g</button>
+            <button type="button" class="gram-chip" data-grams="150">150g</button>
+            <button type="button" class="gram-chip" data-grams="200">200g</button>
+            <button type="button" class="gram-chip" data-grams="250">250g</button>
+          </div>
+          <div class="calc-result">
+            <span>Ergebnis:</span>
+            <strong id="calc-kcal">0 kcal</strong>
+          </div>
+        </div>
+
+        <div class="product-actions">
+          <button type="button" id="add-to-recipe-btn" class="secondary-btn">+ Zur Zutatenliste (Kochen)</button>
+          <button type="button" id="save-single-scan-btn" class="primary-btn">Direkt eintragen</button>
+        </div>
+      </div>
+
+      <!-- Cooking Ingredients Basket -->
+      <div id="recipe-section" class="recipe-section hidden">
+        <div class="recipe-header">
+          <h4>Zutatenliste (Kochen)</h4>
+          <button type="button" id="clear-recipe-btn" class="text-btn danger-text">Leeren</button>
+        </div>
+
+        <div id="recipe-items" class="recipe-items"></div>
+
+        <div class="recipe-controls">
+          <div class="form-group">
+            <label for="recipe-name-input">Name der Mahlzeit</label>
+            <input id="recipe-name-input" type="text" placeholder="z. B. Hähnchen-Reis-Pfanne" />
+          </div>
+
+          <div class="recipe-row">
+            <div class="form-group">
+              <label for="recipe-portions">Portionen</label>
+              <div class="portion-stepper">
+                <button type="button" id="portion-minus" class="step-btn">−</button>
+                <span id="portion-value">1</span>
+                <button type="button" id="portion-plus" class="step-btn">+</button>
+              </div>
+            </div>
+            <div class="recipe-total-box">
+              <span class="recipe-total-label">Pro Portion</span>
+              <strong id="recipe-per-portion">0 kcal</strong>
+              <span id="recipe-total-sub" class="recipe-total-sub">Gesamt: 0 kcal</span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Kategorie</label>
+            <div class="category-picker" id="scan-category-picker">
+              <button type="button" class="cat-chip active" data-category="fruehstueck">🥐 Frühstück</button>
+              <button type="button" class="cat-chip" data-category="mittag">🥗 Mittag</button>
+              <button type="button" class="cat-chip" data-category="abend">🍽️ Abend</button>
+              <button type="button" class="cat-chip" data-category="snack">🍎 Snack</button>
+            </div>
+          </div>
+
+          <button type="button" id="save-recipe-btn" class="primary-btn">Gekochte Mahlzeit speichern</button>
+        </div>
+      </div>
+
+      <p class="privacy-note">Produktdaten von Open Food Facts (kostenlos & öffentlich). Deine Einträge bleiben nur lokal auf deinem Gerät.</p>
+    </div>
+  </div>
+
+  <!-- Public Open-Source Barcode Scanner Library (works on iOS Safari over HTTPS) -->
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

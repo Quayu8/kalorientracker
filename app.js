@@ -11,17 +11,6 @@ const CATEGORIES = [
   { id: "snack", label: "Snacks", emoji: "🍎" },
 ];
 
-const DEFAULT_SUGGESTIONS = [
-  { name: "Kaffee mit Milch", calories: 60, category: "fruehstueck" },
-  { name: "Haferflocken mit Obst", calories: 350, category: "fruehstueck" },
-  { name: "Brötchen mit Käse", calories: 320, category: "fruehstueck" },
-  { name: "Salat mit Hähnchen", calories: 420, category: "mittag" },
-  { name: "Pasta mit Tomatensoße", calories: 580, category: "mittag" },
-  { name: "Apfel", calories: 95, category: "snack" },
-  { name: "Banane", calories: 110, category: "snack" },
-  { name: "Proteinriegel", calories: 210, category: "snack" },
-];
-
 const RING_CIRCUMFERENCE = 2 * Math.PI * 84;
 
 // State
@@ -108,6 +97,7 @@ const els = {
   mealNameInput: document.getElementById("meal-name"),
   mealCaloriesInput: document.getElementById("meal-calories"),
   categoryPicker: document.getElementById("category-picker"),
+  quickPicks: document.getElementById("quick-picks"),
   quickChips: document.getElementById("quick-chips"),
   deleteMealBtn: document.getElementById("delete-meal-btn"),
 
@@ -576,7 +566,7 @@ function renderStats() {
 
     col.innerHTML = `
       <div class="bar-track">
-        <div class="bar-fill" style="height: ${pct}%; background: ${visuals.gradient};"></div>
+        <div class="bar-fill" data-target-height="${pct}%" style="height: 0%; background: ${visuals.gradient};"></div>
       </div>
       <span class="bar-label">${label}</span>
     `;
@@ -594,6 +584,13 @@ function renderStats() {
     });
 
     els.barChart.appendChild(col);
+  });
+
+  // Smoothly animate bars upward
+  requestAnimationFrame(() => {
+    els.barChart.querySelectorAll(".bar-fill").forEach((bar) => {
+      bar.style.height = bar.dataset.targetHeight;
+    });
   });
 
   // Category Breakdown
@@ -621,18 +618,17 @@ function renderStats() {
 
 // ==================== MEAL & GOAL SHEETS ====================
 function renderQuickChips() {
-  const recent = getRecentUniqueMeals(4);
-  const combined = [...recent];
+  const recent = getRecentUniqueMeals(6);
 
-  for (const s of DEFAULT_SUGGESTIONS) {
-    if (combined.length >= 6) break;
-    if (!combined.some((item) => item.name.toLowerCase() === s.name.toLowerCase())) {
-      combined.push(s);
-    }
+  if (recent.length === 0) {
+    els.quickPicks.classList.add("hidden");
+    els.quickChips.innerHTML = "";
+    return;
   }
 
+  els.quickPicks.classList.remove("hidden");
   els.quickChips.innerHTML = "";
-  combined.forEach((item) => {
+  recent.forEach((item) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "quick-chip";
